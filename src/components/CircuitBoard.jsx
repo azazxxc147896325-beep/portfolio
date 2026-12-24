@@ -1,19 +1,38 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 const sectionIds = ['home', 'about', 'work', 'skills', 'contact'];
 const chipInset = 12;
 const sidePads = [.24, .38, .52, .66, .80];
 const endPads = [.20, .40, .60, .80];
 
-function tracePath(points) {
-  const [[startX, startY], ...turns] = points;
-  return turns.reduce((path, [x, y], index) => {
-    const [previousX, previousY] = points[index];
-    if (x === previousX || y === previousY) return `${path}L${x} ${y}`;
-    const bevel = Math.min(Math.abs(x - previousX), Math.abs(y - previousY) / 2, 26);
-    const vertical = Math.sign(y - previousY) * bevel;
-    return `${path}V${y - vertical}l${Math.sign(x - previousX) * bevel} ${vertical}H${x}`;
-  }, `M${startX} ${startY}`);
+function bevelRoute(points) {
+  return points.flatMap(([x, y], index) => {
+    if (!index) return [[x, y]];
+    const [px, py] = points[index - 1];
+    const bevel = Math.min(Math.abs(x - px), Math.abs(y - py) / 2, 26);
+    if (!bevel) return [[x, y]];
+    return [[px, y - Math.sign(y - py) * bevel], [px + Math.sign(x - px) * bevel, y], [x, y]];
+  });
+}
+
+function animateSignal(dot, points, index, trunk) {
+  let distance = 0;
+  const frames = points.map(([x, y], i) => {
+    if (i) distance += Math.hypot(x - points[i - 1][0], y - points[i - 1][1]);
+    return { transform: `translate3d(${x}px, ${y}px, 0)`, offset: distance };
+  });
+  if (!distance) return;
+  const end = trunk ? .87 : .21;
+  for (const frame of frames) frame.offset = (frame.offset / distance) * end;
+  frames.push(
+    { opacity: 0, offset: 0 },
+    { opacity: .94, offset: .02 },
+    { opacity: .94, offset: end - .06 },
+    { opacity: 0, offset: end },
+    { opacity: 0, transform: frames.at(-1).transform, offset: 1 },
+  );
+  frames.sort((a, b) => a.offset - b.offset);
+  return dot.animate(frames, { duration: 8000, delay: 180 + (index % 4) * 140, iterations: Infinity });
 }
 
 function chipPins({ left, top, width, height }) {
@@ -55,12 +74,15 @@ function PortraitChip({ chip, pins, fillId }) {
   </g>;
 }
 
-function boardRoutes({ width, gutter, bands }, chip, pins) {
+function boardRoutes({ width, gutter, bands, copy }, chip, pins) {
   const [, about, work, skills, contact] = bands;
   const left = (depth, y) => [Math.round(gutter * depth), Math.round(y)];
   const right = (depth, y) => [width - Math.round(gutter * depth), Math.round(y)];
   const at = ({ top, height }, progress) => top + height * progress;
   const heroExit = progress => at(chip, progress);
+  const besideCopy = chip.left > copy.right;
+  const aboveCopy = besideCopy ? Math.min(heroExit(.16), copy.top + 8) : heroExit(.16);
+  const belowCopy = progress => besideCopy ? Math.max(heroExit(progress), copy.bottom) : heroExit(progress);
   const fromSide = (point, side, length) => [
     side === 'left' ? Math.max(5, point[0] - length) : Math.min(width - 5, point[0] + length),
     point[1],
@@ -68,12 +90,12 @@ function boardRoutes({ width, gutter, bands }, chip, pins) {
   const fan = Math.min(44, gutter * .7);
 
   const leftRoutes = [
-    [pins.left[2], fromSide(pins.left[2], 'left', fan), left(.27, heroExit(.79)),
+    [pins.left[2], fromSide(pins.left[2], 'left', fan), left(.27, belowCopy(.79)),
       left(.27, at(about, .21)), left(.12, at(about, .56)),
       left(.38, at(work, .09)), left(.38, at(work, .36)), left(.16, at(work, .57)),
       left(.16, at(skills, .17)), left(.43, at(skills, .37)),
       left(.43, at(contact, .12)), left(.20, at(contact, .54)), left(.69, at(contact, .76))],
-    [pins.left[3], fromSide(pins.left[3], 'left', fan * .63), left(.67, heroExit(.88)),
+    [pins.left[3], fromSide(pins.left[3], 'left', fan * .63), left(.67, belowCopy(.88) + (besideCopy ? 22 : 0)),
       left(.67, at(about, .28)), left(.87, at(about, .43)),
       left(.64, at(work, .14)), left(.64, at(work, .51)), left(.53, at(work, .78)),
       left(.81, at(skills, .23)), left(.74, at(skills, .86)),
@@ -98,7 +120,7 @@ function boardRoutes({ width, gutter, bands }, chip, pins) {
     [pins.top[1], [pins.top[1][0] + fan * .72, chip.top - 34]],
     [pins.top[2], [pins.top[2][0] + fan * .72, chip.top - 26]],
     [pins.top[3], [pins.top[3][0] + fan, chip.top - 14], [width - gutter * .69, chip.top - 14]],
-    [pins.left[0], fromSide(pins.left[0], 'left', fan), left(.82, heroExit(.16))],
+    [pins.left[0], fromSide(pins.left[0], 'left', fan), left(.82, aboveCopy)],
     [pins.left[1], fromSide(pins.left[1], 'left', fan * .58),
       [chip.left - fan * 1.6, heroExit(.32)]],
     [pins.right[0], fromSide(pins.right[0], 'right', fan * .52), right(.37, heroExit(.12))],
@@ -125,7 +147,6 @@ function boardRoutes({ width, gutter, bands }, chip, pins) {
 export default function CircuitBoard() {
   const inkId = useId();
   const fillId = useId();
-  const signalId = useId();
   const boardRef = useRef(null);
   const [layout, setLayout] = useState(null);
 
@@ -134,12 +155,19 @@ export default function CircuitBoard() {
     const page = board.parentElement;
     const sections = sectionIds.map(id => page.querySelector(`#${id}`));
     const portrait = sections[0].querySelector('.hero-visual');
+    const heroCopy = sections[0].querySelector('.hero-copy');
     const heading = sections[1].querySelector('.section-heading');
 
     const measure = () => {
       const pageRect = page.getBoundingClientRect();
       const portraitRect = portrait.getBoundingClientRect();
+      const copy = heroCopy.getBoundingClientRect();
       setLayout({
+        copy: {
+          right: copy.right - pageRect.left,
+          top: copy.top - pageRect.top,
+          bottom: copy.bottom - pageRect.top,
+        },
         width: Math.round(pageRect.width),
         height: Math.round(pageRect.height),
         gutter: Math.min(140, heading.getBoundingClientRect().left - pageRect.left),
@@ -158,57 +186,67 @@ export default function CircuitBoard() {
 
     measure();
     const observer = new ResizeObserver(measure);
-    [page, portrait, heading, ...sections].forEach(element => observer.observe(element));
+    [page, portrait, heroCopy, heading, ...sections].forEach(element => observer.observe(element));
 
-    const headerHeight = getComputedStyle(document.documentElement).getPropertyValue('--header-height').trim();
-    const visibility = new IntersectionObserver(([entry]) => {
-      board.toggleAttribute('data-chip-visible', entry.intersectionRatio >= .15);
-    }, { rootMargin: `-${headerHeight} 0px 0px`, threshold: .15 });
-    visibility.observe(portrait);
-
-    return () => {
-      observer.disconnect();
-      visibility.disconnect();
-    };
+    return () => observer.disconnect();
   }, []);
 
-  if (!layout) return <svg ref={boardRef} className="circuit-board" aria-hidden="true"/>;
-  const footerStart = layout.bands.at(-1).top / layout.height;
-  const pins = chipPins(layout.chip);
-  const { trunks, chipBranches, pageBranches } = boardRoutes(layout, layout.chip, pins);
+  const board = useMemo(() => {
+    if (!layout) return null;
+    const pins = chipPins(layout.chip);
+    const { trunks, chipBranches, pageBranches } = boardRoutes(layout, layout.chip, pins);
+    const routes = [...trunks, ...chipBranches, ...pageBranches].map(bevelRoute);
+    return { pins, routes, signals: routes.slice(0, trunks.length + chipBranches.length), trunkCount: trunks.length };
+  }, [layout]);
 
-  return <svg ref={boardRef} className="circuit-board" aria-hidden="true"
-    viewBox={`0 0 ${layout.width} ${layout.height}`} preserveAspectRatio="none">
-    <defs>
-      <linearGradient id={inkId} x1="0" y1="0" x2="0" y2={layout.height} gradientUnits="userSpaceOnUse">
-        <stop offset={footerStart} className="circuit-ink"/>
-        <stop offset={footerStart} className="circuit-ink-dark"/>
-      </linearGradient>
-      <linearGradient id={signalId} x1="0" y1="0" x2="0" y2={layout.height} gradientUnits="userSpaceOnUse">
-        <stop offset={footerStart} className="circuit-pulse-ink"/>
-        <stop offset={footerStart} className="circuit-pulse-ink-dark"/>
-      </linearGradient>
-      <linearGradient id={fillId} x2="0" y2="1">
-        <stop offset="0" className="chip-surface"/>
-        <stop offset="1" className="chip-surface-bottom"/>
-      </linearGradient>
-    </defs>
-    <g stroke={`url(#${inkId})`} fill="none">
-      {[...trunks, ...chipBranches, ...pageBranches].map((points, index) => {
-        const path = tracePath(points);
-        const [x, y] = points.at(-1);
-        const trunk = index < trunks.length;
-        return <g key={index}>
-          <path className="circuit-trace" d={path}/>
-          {index < trunks.length + chipBranches.length &&
-          <path className={`circuit-signal ${trunk ? 'circuit-signal-trunk' : 'circuit-signal-local'}`}
-            d={path} pathLength="1" stroke={`url(#${signalId})`}
-            style={{ '--signal-delay': `${.18 + (index % 4) * .14}s` }}/>}
-          <circle className="circuit-terminal" cx={x} cy={y} r="3"/>
-          <circle className="circuit-pin" fill={`url(#${inkId})`} cx={x} cy={y} r="1"/>
-        </g>;
-      })}
-    </g>
-    <PortraitChip chip={layout.chip} pins={pins} fillId={fillId}/>
-  </svg>;
+  useLayoutEffect(() => {
+    if (!board) return;
+    const motion = matchMedia('(prefers-reduced-motion: no-preference)');
+    const dots = boardRef.current.querySelectorAll('.circuit-signal');
+    let animations = [];
+    const stop = () => animations.forEach(animation => animation?.cancel());
+    const sync = () => {
+      stop();
+      if (motion.matches) {
+        animations = board.signals.map((points, i) => animateSignal(dots[i], points, i, i < board.trunkCount));
+      }
+    };
+    sync();
+    motion.addEventListener('change', sync);
+    return () => {
+      motion.removeEventListener('change', sync);
+      stop();
+    };
+  }, [board]);
+
+  if (!board) return <div ref={boardRef} className="circuit-board" aria-hidden="true"/>;
+  const footerStart = layout.bands.at(-1).top / layout.height;
+
+  return <div ref={boardRef} className="circuit-board" aria-hidden="true">
+    <svg width="100%" height="100%"
+      viewBox={`0 0 ${layout.width} ${layout.height}`} preserveAspectRatio="none">
+      <defs>
+        <linearGradient id={inkId} x1="0" y1="0" x2="0" y2={layout.height} gradientUnits="userSpaceOnUse">
+          <stop offset={footerStart} className="circuit-ink"/>
+          <stop offset={footerStart} className="circuit-ink-dark"/>
+        </linearGradient>
+        <linearGradient id={fillId} x2="0" y2="1">
+          <stop offset="0" className="chip-surface"/>
+          <stop offset="1" className="chip-surface-bottom"/>
+        </linearGradient>
+      </defs>
+      <g stroke={`url(#${inkId})`} fill="none">
+        {board.routes.map((points, index) => {
+          const [x, y] = points.at(-1);
+          return <g key={index}>
+            <polyline className="circuit-trace" points={points.join(' ')}/>
+            <circle className="circuit-terminal" cx={x} cy={y} r="3"/>
+            <circle className="circuit-pin" fill={`url(#${inkId})`} cx={x} cy={y} r="1"/>
+          </g>;
+        })}
+      </g>
+      <PortraitChip chip={layout.chip} pins={board.pins} fillId={fillId}/>
+    </svg>
+    {board.signals.map((_, index) => <span key={index} className="circuit-signal"/>)}
+  </div>;
 }

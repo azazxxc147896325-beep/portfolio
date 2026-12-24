@@ -659,11 +659,8 @@ html { scroll-padding-top: var(--header-height); }
   .hero-copy { padding-block: 44px 16px; }
 
   .hero-visual {
-    align-self: end;
     width: 100%;
-    height: clamp(470px, calc(100svh - var(--hero-top)), 800px);
-    max-height: none;
-    aspect-ratio: auto;
+    max-height: clamp(470px, calc(100svh - var(--hero-top)), 800px);
   }
 }
 
@@ -700,12 +697,11 @@ html { scroll-padding-top: var(--header-height); }
   pointer-events: none;
 }
 
+.circuit-board polyline,
 .circuit-board path,
 .circuit-board circle { vector-effect: non-scaling-stroke; }
 .circuit-ink { stop-color: #3371bf; }
 .circuit-ink-dark { stop-color: #84baff; }
-.circuit-pulse-ink { stop-color: #2265e2; }
-.circuit-pulse-ink-dark { stop-color: #8bd1ff; }
 .circuit-trace { stroke-width: 1; opacity: .32; }
 .circuit-terminal { opacity: .55; }
 .circuit-pin { stroke: none; opacity: .55; }
@@ -717,64 +713,31 @@ html { scroll-padding-top: var(--header-height); }
 .chip-pins, .chip-index { fill: #5c82b5; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .circuit-board { --pulse-cycle: 8s; }
-
   .circuit-signal {
-    stroke-width: 2.5;
-    stroke-linecap: round;
+    display: block;
+    position: absolute;
+    top: -3px;
+    left: -3px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #2265e2;
     opacity: 0;
-    animation-duration: var(--pulse-cycle);
-    animation-timing-function: linear;
-    animation-delay: var(--signal-delay);
-    animation-iteration-count: infinite;
   }
 
-  .circuit-signal-trunk {
-    display: block;
-    stroke-dasharray: .018 .982;
-    animation-name: circuit-flow;
-  }
-
-  .circuit-board[data-chip-visible] .circuit-signal-local {
-    display: block;
-    stroke-dasharray: .105 .895;
-    animation-name: circuit-fan;
-  }
-
-  .circuit-board[data-chip-visible] .chip-charge {
+  .chip-charge {
     display: block;
     fill: none;
     stroke: #548bff;
     stroke-width: 3;
     opacity: 0;
-    animation: chip-charge var(--pulse-cycle) ease-out infinite;
+    animation: chip-charge 8s ease-out infinite;
   }
-
-  .circuit-board[data-chip-visible] :is(.chip-pins, .chip-index) {
-    animation: chip-pins var(--pulse-cycle) ease-out infinite;
-  }
-}
-
-@keyframes circuit-flow {
-  0% { stroke-dashoffset: 1; opacity: 0; }
-  2%, 81% { opacity: .94; }
-  87%, 100% { stroke-dashoffset: .018; opacity: 0; }
-}
-
-@keyframes circuit-fan {
-  0% { stroke-dashoffset: 1; opacity: 0; }
-  2%, 13% { opacity: .92; }
-  21%, 100% { stroke-dashoffset: .105; opacity: 0; }
 }
 
 @keyframes chip-charge {
   0%, 18%, 100% { opacity: 0; }
   4% { opacity: .82; }
-}
-
-@keyframes chip-pins {
-  0%, 16%, 100% { fill: #5c82b5; }
-  5% { fill: #175cdb; }
 }
 
 @media (max-width: 767px) {
