@@ -30,10 +30,16 @@
   z-index: 110;
 }
 
-.reveal:focus-within {
-  opacity: 1 !important;
-  clip-path: none !important;
-  transform: none !important;
+@supports (animation-timeline: scroll()) {
+  .scroll-progress {
+    animation: scroll-progress linear both;
+    animation-timeline: scroll(root block);
+  }
+}
+
+@keyframes scroll-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
 }
 
 @media (prefers-reduced-motion: no-preference) {

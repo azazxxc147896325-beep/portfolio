@@ -8,28 +8,6 @@ import Magnetic from './components/Magnetic';
 import CircuitBoard from './components/CircuitBoard';
 const nav = [['About', '#about'], ['Work', '#work'], ['Skills', '#skills'], ['Contact', '#contact']];
 const ease = [.22, 1, .36, 1];
-const skillItem = {
-  hidden: { opacity: 0, x: -12 },
-  shown: index => ({
-    opacity: 1, x: 0,
-    transition: { duration: .48, delay: Math.min(index, 7) * .045, ease },
-  }),
-};
-const revealStarts = {
-  rise: { opacity: 0, y: 26 },
-  row: { opacity: 0, x: -20 },
-};
-
-function Reveal({ children, className = '', delay = 0, effect = 'rise' }) {
-  const reduced = useReducedMotion();
-  return <motion.div
-    className={`reveal ${className}`}
-    initial={reduced ? false : revealStarts[effect]}
-    whileInView={{ opacity: 1, x: 0, y: 0 }}
-    viewport={{ once: true, amount: .15 }}
-    transition={{ duration: reduced ? 0 : .72, delay: reduced ? 0 : delay, ease }}
-  >{children}</motion.div>;
-}
 function Navigation({ language, setLanguage, t }) {
   const reduced = useReducedMotion();
   const [open,setOpen] = useState(false), panel = useRef(null), toggle = useRef(null);
@@ -78,12 +56,18 @@ function Hero({ t }) {
     </div>
   </section>;
 }
-function About({ t }){const reduced=useReducedMotion();const [expanded,setExpanded]=useState(false);return <section id="about" tabIndex={-1} className="section about"><div className="section-heading"><h2>{t("About me")}</h2><span>{t("Computer Engineering · Co-op applicant")}</span></div><div className="about-grid"><Reveal><p className="about-statement">{t("Learning through projects.")}<br/><span>{t("Ready for a co-op role.")}</span></p></Reveal><Reveal delay={.1} className="about-copy"><p>{t(profile.about)}</p><div className="co-op-interests"><h3>{t("Roles of interest")}</h3><ul>{profile.interests.map(role=><li key={role}>{t(role)}</li>)}</ul></div><AnimatePresence>{expanded&&<motion.p initial={reduced ? false : {height:0,opacity:0}} animate={{height:'auto',opacity:1}} exit={reduced ? undefined : {height:0,opacity:0}} transition={{duration:reduced ? 0 : .36,ease}} id="about-details">{t(profile.details)}</motion.p>}</AnimatePresence><Magnetic><button className="round-button" aria-expanded={expanded} aria-controls="about-details" onClick={()=>setExpanded(!expanded)}>{t(expanded ? 'Less about me' : 'More about me')}{expanded?<X size={18}/>:<ArrowUpRight size={18}/>}</button></Magnetic></Reveal></div></section>;}
+function About({ t }){const reduced=useReducedMotion();const [expanded,setExpanded]=useState(false);return <section id="about" tabIndex={-1} className="section about"><div className="section-heading"><h2>{t("About me")}</h2><span>{t("Computer Engineering · Co-op applicant")}</span></div><div className="about-grid"><div><p className="about-statement">{t("Learning through projects.")}<br/><span>{t("Ready for a co-op role.")}</span></p></div><div className="about-copy"><p>{t(profile.about)}</p><div className="co-op-interests"><h3>{t("Roles of interest")}</h3><ul>{profile.interests.map(role=><li key={role}>{t(role)}</li>)}</ul></div><AnimatePresence>{expanded&&<motion.p initial={reduced ? false : {height:0,opacity:0}} animate={{height:'auto',opacity:1}} exit={reduced ? undefined : {height:0,opacity:0}} transition={{duration:reduced ? 0 : .36,ease}} id="about-details">{t(profile.details)}</motion.p>}</AnimatePresence><Magnetic><button className="round-button" aria-expanded={expanded} aria-controls="about-details" onClick={()=>setExpanded(!expanded)}>{t(expanded ? 'Less about me' : 'More about me')}{expanded?<X size={18}/>:<ArrowUpRight size={18}/>}</button></Magnetic></div></div></section>;}
 function Work({ t }){
  const [active,setActive]=useState(null),[selected,setSelected]=useState(null);const reduced=useReducedMotion();
  const mx=useMotionValue(0),my=useMotionValue(0),x=useSpring(mx,{stiffness:250,damping:27}),y=useSpring(my,{stiffness:250,damping:27});
+ useEffect(() => {
+   if (!active) return;
+   const hide = () => setActive(null);
+   window.addEventListener('scroll', hide, { passive: true, once: true });
+   return () => window.removeEventListener('scroll', hide);
+ }, [active]);
  const move=e=>{if(e.pointerType==='mouse'){mx.set(Math.min(e.clientX+24,window.innerWidth-380));my.set(Math.max(16,Math.min(e.clientY-140,window.innerHeight-280)));}};
- return <section id="work" tabIndex={-1} className="section work"><div className="section-heading"><h2>{t("Selected work")}<span className="work-count">({String(projects.length).padStart(2,'0')})</span></h2><span>{t("Web & mobile projects · My contributions")}</span></div>{projects.some(project=>project.placeholder)&&<p className="placeholder-note">{t("Sample layout · Replace these placeholders with your own projects.")}</p>}<div className="work-list" onPointerMove={move} onPointerLeave={()=>setActive(null)}>{projects.map((project,i)=><Reveal key={project.id} delay={i*.055} effect="row"><article className={`work-item ${selected===project.id?'expanded':''}`} onPointerEnter={e=>{if(e.pointerType==='mouse'){move(e);setActive(project);}}} onPointerLeave={()=>setActive(null)}><button className="project-toggle" onClick={()=>{setSelected(selected===project.id?null:project.id);setActive(null);}} aria-expanded={selected===project.id} aria-controls={`${project.id}-details`}><span className="project-title">{project.title}</span><span className="project-category">{t(project.category)}</span><span className="project-year">
+ return <section id="work" tabIndex={-1} className="section work"><div className="section-heading"><h2>{t("Selected work")}<span className="work-count">({String(projects.length).padStart(2,'0')})</span></h2><span>{t("Web & mobile projects · My contributions")}</span></div>{projects.some(project=>project.placeholder)&&<p className="placeholder-note">{t("Sample layout · Replace these placeholders with your own projects.")}</p>}<div className="work-list">{projects.map(project=><div key={project.id}><article className={`work-item ${selected===project.id?'expanded':''}`} onPointerMove={e=>{if(e.pointerType==='mouse'&&!reduced&&selected!==project.id){move(e);if(active!==project)setActive(project);}}} onPointerLeave={()=>setActive(null)}><button className="project-toggle" onClick={()=>{setSelected(selected===project.id?null:project.id);setActive(null);}} aria-expanded={selected===project.id} aria-controls={`${project.id}-details`}><span className="project-title">{project.title}</span><span className="project-category">{t(project.category)}</span><span className="project-year">
   {project.status ? <span className="project-status" data-complete={project.status.startsWith('Completed')}>
     {t(project.status)}
   </span> : null}
@@ -98,24 +82,21 @@ function Work({ t }){
     </ul>
   </div>}
   {project.technologies && <p><strong>{t("Technologies")}</strong><br/>{project.technologies}</p>}
-</div>}{project.url?<a className="text-link" href={project.url} target="_blank" rel="noreferrer">{t("Visit project")} <ArrowUpRight size={18}/></a>:<p className="unavailable">{t(project.source ? 'No live demo available.' : 'Project link not added yet.')}</p>}{project.source&&<a className="text-link" href={project.source} target="_blank" rel="noreferrer">{t("Source code")} <ArrowUpRight size={18}/></a>}{project.evidence&&<div className="project-evidence"><h3>{t("Implementation evidence")}</h3>{project.evidence.map(item=><a key={item.url} href={item.url} target="_blank" rel="noreferrer">{t(item.label)}<ArrowUpRight size={14}/></a>)}<p>{t("Implementation outcomes; user-impact metrics have not been measured.")}</p></div>}</div></motion.div>}</AnimatePresence></article></Reveal>)}</div><motion.div className="floating-preview" aria-hidden="true" style={{x:reduced?mx:x,y:reduced?my:y}} animate={{opacity:active?1:0,scale:reduced||active?1:.9}} transition={{duration:reduced?0:.2}}>{active&&<><motion.img key={active.id} src={active.image} alt="" initial={reduced ? false : {clipPath:'inset(0 0 100% 0)'}} animate={{clipPath:'inset(0 0 0% 0)'}} transition={{duration:reduced ? 0 : .35,ease}}/><span>{t("Explore project")} <ArrowUpRight size={15}/></span></>}</motion.div></section>;
+</div>}{project.url?<a className="text-link" href={project.url} target="_blank" rel="noreferrer">{t("Visit project")} <ArrowUpRight size={18}/></a>:<p className="unavailable">{t(project.source ? 'No live demo available.' : 'Project link not added yet.')}</p>}{project.source&&<a className="text-link" href={project.source} target="_blank" rel="noreferrer">{t("Source code")} <ArrowUpRight size={18}/></a>}{project.evidence&&<div className="project-evidence"><h3>{t("Implementation evidence")}</h3>{project.evidence.map(item=><a key={item.url} href={item.url} target="_blank" rel="noreferrer">{t(item.label)}<ArrowUpRight size={14}/></a>)}<p>{t("Implementation outcomes; user-impact metrics have not been measured.")}</p></div>}</div></motion.div>}</AnimatePresence></article></div>)}</div><motion.div className="floating-preview" aria-hidden="true" style={{x:reduced?mx:x,y:reduced?my:y}} animate={{opacity:active?1:0,scale:reduced||active?1:.9}} transition={{duration:reduced?0:.2}}>{active&&<><motion.img key={active.id} src={active.image} alt="" initial={reduced ? false : {clipPath:'inset(0 0 100% 0)'}} animate={{clipPath:'inset(0 0 0% 0)'}} transition={{duration:reduced ? 0 : .35,ease}}/><span>{t("Explore project")} <ArrowUpRight size={15}/></span></>}</motion.div></section>;
 }
 function Skills({ t }) {
-  const reduced = useReducedMotion();
   return <section id="skills" tabIndex={-1} className="section skills">
     <div className="section-heading">
       <h2>{t("Skills & technologies")}</h2>
       <span>{t("Tools I use in projects and engineering coursework.")}</span>
     </div>
     <div className="skills-matrix">
-      {profile.skills.map((group, index) => <Reveal className="skill-group" delay={index * .055} key={group.category}>
+      {profile.skills.map(group => <div className="skill-group" key={group.category}>
         <h3>{t(group.category)}</h3>
-        <motion.ul className="skill-tags" initial={reduced ? false : 'hidden'} whileInView="shown" viewport={{ once: true, amount: .15 }}>
-          {group.items.flatMap(item => item.split(' · ')).map((item, itemIndex) => <motion.li key={item} custom={itemIndex} variants={reduced ? undefined : skillItem}>
-            {t(item)}
-          </motion.li>)}
-        </motion.ul>
-      </Reveal>)}
+        <ul className="skill-tags">
+          {group.items.flatMap(item => item.split(' · ')).map(item => <li key={item}>{t(item)}</li>)}
+        </ul>
+      </div>)}
     </div>
   </section>;
 }
@@ -127,7 +108,7 @@ function Contact({ t }) {
   return <footer id="contact" tabIndex={-1} className="closing">
     <div className="closing-inner">
       <div className="closing-layout">
-        <Reveal className="closing-intro">
+        <div className="closing-intro">
           <h2>{t("Let’s discuss")}<br/>{t("a co-op role.")}</h2>
           <p>{t("I’m seeking a co-op internship in frontend, full stack, or mobile development.")}</p>
           <div className="closing-actions">
@@ -136,8 +117,8 @@ function Contact({ t }) {
               {t("Download résumé")} <ArrowDown size={17} aria-hidden="true"/>
             </a>}
           </div>
-        </Reveal>
-        {(email || channels.length > 0) && <Reveal className="closing-panel" delay={.1}>
+        </div>
+        {(email || channels.length > 0) && <div className="closing-panel">
           <h3>{t("Contact details")}</h3>
           {email && <a className="closing-email" href={email}>{profile.email}</a>}
           {channels.length > 0 && <ul className="closing-links">
@@ -145,7 +126,7 @@ function Contact({ t }) {
               <a href={url} target="_blank" rel="noreferrer">{t(label)}<ArrowUpRight size={18} aria-hidden="true"/></a>
             </li>)}
           </ul>}
-        </Reveal>}
+        </div>}
       </div>
       <div className="closing-footer">
         <span>© {new Date().getFullYear()} {profile.name}</span>
@@ -155,7 +136,7 @@ function Contact({ t }) {
     </div>
   </footer>;
 }
-function ScrollProgress() {
+function ScrollProgressFallback() {
   const { scrollYProgress } = useScroll();
   return <motion.div className="scroll-progress" style={{ scaleX: scrollYProgress }} aria-hidden="true"/>;
 }
@@ -175,7 +156,9 @@ export default function App() {
   return <>
     <a className="skip-link" href="#main">{t('Skip to content')}</a>
     <Navigation language={language} setLanguage={setLanguage} t={t}/>
-    <ScrollProgress/>
+    {CSS.supports('animation-timeline: scroll()')
+      ? <div className="scroll-progress" aria-hidden="true"/>
+      : <ScrollProgressFallback/>}
     <div className="portfolio-page">
       <CircuitBoard/>
       <main id="main"><Hero t={t}/><About t={t}/><Work t={t}/><Skills t={t}/></main>
